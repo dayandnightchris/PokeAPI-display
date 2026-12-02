@@ -3,7 +3,7 @@ import StatsCalculator from './StatsCalculator'
 import VersionSelector from './VersionSelector'
 import UnifiedSearch from './UnifiedSearch'
 import { renderEvolutionForest } from './EvolutionTree'
-import { getVersionInfo, generationOrder, versionGeneration, normalizeVersionName } from '../utils/versionInfo'
+import { getVersionInfo, generationOrder, versionGeneration, normalizeVersionName, versionHasAbilities } from '../utils/versionInfo'
 import { spriteUrlForId, MAX_DEX_ID } from '../utils/pokedexList'
 import { evolutionStepsTo, NOT_POSSIBLE_HERE } from '../utils/evolutionTree'
 import { titleCase, formatHeight, formatWeight } from '../utils/format'
@@ -206,9 +206,13 @@ export default function PokemonCard({ pokemon, onEvolutionClick, onMoveClick, on
     }
   }
 
-  // Filter out hidden abilities pre-Gen 5, and all abilities pre-Gen 3 (abilities didn't exist before Gen 3)
+  // Filter out hidden abilities pre-Gen 5, and all abilities pre-Gen 3
+  // (abilities didn't exist before Gen 3) and in Let's Go (which removed them)
   const filteredAbilities = generationAbilities.filter(ability => {
     if (selectedGenerationRank && selectedGenerationRank < generationOrder['generation-iii']) {
+      return false
+    }
+    if (selectedVersion && !versionHasAbilities(selectedVersion)) {
       return false
     }
     if (ability.is_hidden && selectedGenerationRank && selectedGenerationRank < generationOrder['generation-v']) {
