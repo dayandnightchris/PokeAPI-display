@@ -4,8 +4,8 @@ import { fetchPokemonCached, fetchMoveCached, fetchSpeciesCached, preloadPokemon
 import {
   versionGeneration, generationVersionGroups, generationOrder, versionGroupOrder,
   versionGroupDisplayNames, versionDisplayNames, getTransferSourceVersionGroups,
-  getEggGroupDisplayName, defaultVersionGroups, versionGroupToVersions, isSupportedVersion,
-  compareVersions,
+  getEggGroupDisplayName, supportedVersionGroups, versionHasBreeding, versionGroupToVersions,
+  isSupportedVersion, compareVersions,
 } from '../utils/versionInfo'
 import { getTypeColor, getTypeTextColor } from '../utils/typeColors'
 import { titleCase as formatName } from '../utils/format'
@@ -26,6 +26,10 @@ const NO_BREEDING_VGS = new Set([
   'lets-go-pikachu-lets-go-eevee',
   'legends-arceus', 'legends-za',
 ])
+
+// The games with breeding (Gen 2 on, minus Colosseum/XD/Let's Go): the
+// dropdown before a Pokémon is loaded.
+const BREEDING_VERSION_GROUPS = supportedVersionGroups(versionHasBreeding)
 
 // Moves that cannot be Sketched by Smeargle, by generation
 const UNSKETCHABLE_BY_GEN = {
@@ -121,8 +125,7 @@ export default function EggMoveTab({
     })
 
     // Remove versions from no-breeding games
-    const noBreeders = new Set(['red', 'blue', 'yellow', 'colosseum', 'xd', 'lets-go-pikachu', 'lets-go-eevee', 'legends-arceus', 'legends-za'])
-    noBreeders.forEach(v => versionSet.delete(v))
+    for (const v of versionSet) if (!versionHasBreeding(v)) versionSet.delete(v)
 
     // Group by generation (supported versions only — Gen 8 is SWSH-only,
     // and SWSH has breeding)
@@ -142,11 +145,12 @@ export default function EggMoveTab({
 
     setAvailableVersions(groups)
 
-    // Auto-select version
+    // Keep the selected version if it has egg moves, else fall back to the
+    // latest game (as every other tab does)
     if (selectedVersion && versionSet.has(selectedVersion)) return
     if (groups.length > 0) {
       const lastGen = groups[groups.length - 1]
-      setSelectedVersion(lastGen[0]?.name || null)
+      setSelectedVersion(lastGen[lastGen.length - 1]?.name || null)
     }
   }, [eggMoves]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -826,6 +830,15 @@ export default function EggMoveTab({
     }
   }, [loadPokemon, onUnifiedNavigate])
 
+  // Until a Pokémon loads, offer every game with breeding. A carried-over
+  // version without breeding (e.g. Red from the Pokémon tab) shows as the
+  // latest game, which a load falls back to, rather than the first option.
+  const versionGroups = availableVersions.length > 0 ? availableVersions : BREEDING_VERSION_GROUPS
+  const latestGen = versionGroups[versionGroups.length - 1] || []
+  const shownVersion = versionGroups.some(group => group.some(v => v.name === selectedVersion))
+    ? selectedVersion
+    : latestGen[latestGen.length - 1]?.name || ''
+
   return (
     <div className="location-page egg-move-page">
       {/* Search + Version row */}
@@ -834,11 +847,11 @@ export default function EggMoveTab({
           <label htmlFor="eggmove-version-select">Version:</label>
           <select
             id="eggmove-version-select"
-            value={selectedVersion || ''}
+            value={shownVersion}
             onChange={(e) => setSelectedVersion(e.target.value)}
             className="version-dropdown"
           >
-            {(availableVersions.length > 0 ? availableVersions : defaultVersionGroups).map((group, idx) => {
+            {versionGroups.map((group, idx) => {
               const genLabel = group[0]?.gen ? `Gen ${group[0].gen}` : 'Other'
               return (
                 <optgroup key={`${genLabel}-${idx}`} label={genLabel}>

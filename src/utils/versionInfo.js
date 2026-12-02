@@ -508,14 +508,44 @@ export function getEggGroupDisplayName(apiName, generationNum) {
   return titleCase(apiName)
 }
 
+// Group version names the way the version dropdowns render them: one array
+// per generation (ascending), each in release order — [[{ name, display, gen }]].
+export function groupVersionsByGen(versionNames) {
+  const grouped = new Map()
+  ;[...versionNames].sort(compareVersions).forEach(v => {
+    const gen = versionGeneration[v] || 0
+    if (!grouped.has(gen)) grouped.set(gen, [])
+    grouped.get(gen).push({ name: v, display: versionDisplayNames[v] || v, gen })
+  })
+  return [...grouped.entries()].sort((a, b) => a[0] - b[0]).map(([, items]) => items)
+}
+
+// Every version the selectors can offer, grouped for a dropdown, optionally
+// narrowed to the ones `keep` accepts.
+export function supportedVersionGroups(keep = () => true) {
+  const versions = Object.values(generationVersions).flat()
+  return groupVersionsByGen(versions.filter(v => isSupportedVersion(v) && keep(v)))
+}
+
 /**
  * Static version groups for use as a fallback dropdown before entity-specific
  * versions are loaded.  Capped at MAX_SUPPORTED_GEN (matching the selectors).
  */
-export const defaultVersionGroups = Object.entries(generationVersions)
-  .filter(([gen]) => Number(gen) <= MAX_SUPPORTED_GEN)
-  .map(([gen, versions]) => versions.map(v => ({
-    name: v,
-    display: versionDisplayNames[v] || v,
-    gen: Number(gen),
-  })))
+export const defaultVersionGroups = supportedVersionGroups()
+
+// Let's Go Pikachu/Eevee dropped abilities, held items and breeding.
+const LETS_GO_VERSIONS = new Set(['lets-go-pikachu', 'lets-go-eevee'])
+
+// Abilities arrived in Gen 3 (Ruby/Sapphire); Let's Go removed them.
+export function versionHasAbilities(version) {
+  return (versionGeneration[version] || 0) >= 3 && !LETS_GO_VERSIONS.has(version)
+}
+
+// Breeding arrived in Gen 2 (Gold/Silver). Colosseum, XD, Let's Go and the
+// Legends games have no Day Care.
+const NO_BREEDING_VERSIONS = new Set([
+  'colosseum', 'xd', 'lets-go-pikachu', 'lets-go-eevee', 'legends-arceus', 'legends-za',
+])
+export function versionHasBreeding(version) {
+  return (versionGeneration[version] || 0) >= 2 && !NO_BREEDING_VERSIONS.has(version)
+}

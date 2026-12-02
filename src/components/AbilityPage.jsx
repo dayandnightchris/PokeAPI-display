@@ -1,8 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import UnifiedSearch from './UnifiedSearch'
-import { versionDisplayNames, versionGeneration, generationVersionGroups, generationOrder, generationVersions, defaultVersionGroups, isSupportedVersion, compareVersions } from '../utils/versionInfo'
+import { versionGeneration, generationVersionGroups, generationOrder, supportedVersionGroups, versionHasAbilities } from '../utils/versionInfo'
 import { fetchAbilityCached, fetchPokemonCached } from '../utils/pokeCache'
 import { abilityEffectForVersion } from '../utils/abilityRules'
+
+// The games with abilities (Gen 3 on, minus Let's Go): the dropdown before an
+// ability is loaded.
+const ABILITY_VERSION_GROUPS = supportedVersionGroups(versionHasAbilities)
 
 function formatAbilityName(name) {
   return name.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
@@ -186,7 +190,8 @@ export default function AbilityPage({ initialAbility, initialVersion, onStateCha
     return () => document.removeEventListener('mousedown', handler)
   }, [])
 
-  // Compute available versions from ability data
+  // Compute available versions from ability data: the games with abilities,
+  // from the ability's introduction onward
   useEffect(() => {
     if (!abilityData) {
       setAvailableVersions([])
@@ -199,36 +204,18 @@ export default function AbilityPage({ initialAbility, initialVersion, onStateCha
       ? (generationOrder[abilityData.generation.name] || 3)
       : 3
 
-    // Build a set of all versions from intro gen onward
-    const versionSet = new Set()
-    for (let gen = introGen; gen <= 9; gen++) {
-      const versions = generationVersions[gen] || []
-      versions.forEach(v => versionSet.add(v))
-    }
-
-    // Build grouped/sorted version options
-    const uniqueVersions = Array.from(versionSet)
-      .filter(v => isSupportedVersion(v))
-      .sort(compareVersions)
-
-    const grouped = new Map()
-    uniqueVersions.forEach(v => {
-      const gen = versionGeneration[v] || 0
-      if (!grouped.has(gen)) grouped.set(gen, [])
-      grouped.get(gen).push({ display: versionDisplayNames[v] || v, name: v, gen })
-    })
-
-    const options = Array.from(grouped.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([, items]) => items)
-
-    setAvailableVersions(options)
+    setAvailableVersions(supportedVersionGroups(v =>
+      versionHasAbilities(v) && versionGeneration[v] >= introGen))
   }, [abilityData])
 
-  // Auto-select latest version when available versions change
+  // Until an ability loads, offer every game that has abilities
+  const versionGroups = availableVersions.length > 0 ? availableVersions : ABILITY_VERSION_GROUPS
+
+  // Auto-select latest version when the offered versions change, or when the
+  // carried-over version (e.g. Red from the Pokémon tab) has no abilities
   useEffect(() => {
-    if (availableVersions.length === 0) return
-    const allNames = new Set(availableVersions.flat().map(v => v.name))
+    if (versionGroups.length === 0) return
+    const allNames = new Set(versionGroups.flat().map(v => v.name))
 
     if (pendingInitialVersion && allNames.has(pendingInitialVersion)) {
       setSelectedVersion(pendingInitialVersion)
@@ -238,11 +225,11 @@ export default function AbilityPage({ initialAbility, initialVersion, onStateCha
     setPendingInitialVersion(null)
 
     if (!selectedVersion || !allNames.has(selectedVersion)) {
-      const lastGroup = availableVersions[availableVersions.length - 1]
+      const lastGroup = versionGroups[versionGroups.length - 1]
       const fallback = lastGroup[lastGroup.length - 1]?.name
       if (fallback) setSelectedVersion(fallback)
     }
-  }, [availableVersions, selectedVersion, pendingInitialVersion])
+  }, [versionGroups, selectedVersion, pendingInitialVersion])
 
   // Fetch Pokémon with this ability, filtered by selected version
   useEffect(() => {
@@ -494,7 +481,7 @@ export default function AbilityPage({ initialAbility, initialVersion, onStateCha
             onChange={(e) => setSelectedVersion(e.target.value)}
             className="version-dropdown"
           >
-            {(availableVersions.length > 0 ? availableVersions : defaultVersionGroups).map((group, idx) => {
+            {versionGroups.map((group, idx) => {
               const genLabel = group[0]?.gen ? `Gen ${group[0].gen}` : 'Other'
               return (
                 <optgroup key={`${genLabel}-${idx}`} label={genLabel}>

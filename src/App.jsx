@@ -652,9 +652,11 @@ function App() {
     return () => window.removeEventListener('popstate', handlePopState)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Switch tabs, carrying the most recently set game version to the destination tab
+  // Switch tabs, carrying the most recently set game version to the destination
+  // tab. On a fresh landing nothing has reported a version yet, so carry the
+  // one the landing dropdown shows (Sword by default) instead of none.
   const handleTabSwitch = useCallback((tabId) => {
-    const currentVersion = urlStateRef.current.version
+    const currentVersion = urlStateRef.current.version || initialVersion
     if (tabId === 'pokemon') {
       // Only carry a real version over — a null ref (fresh landing) must not
       // wipe the landing dropdown's current selection.
@@ -671,7 +673,7 @@ function App() {
       setEggMovePageInit(prev => ({ ...prev, version: currentVersion }))
     }
     setActiveTab(tabId)
-  }, [])
+  }, [initialVersion])
 
   return (
     <ErrorBoundary>
